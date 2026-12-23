@@ -109,7 +109,7 @@ app.patch('/api/users/:id', async (req, res) => {
 app.get('/api/leaderboard', async (req, res) => {
   try {
     // Only show users with credits > 0, ordered by credits
-    const users = await db.all('SELECT * FROM users WHERE role = "student" AND credits > 0 ORDER BY credits DESC');
+    const users = await db.all("SELECT * FROM users WHERE role = 'student' AND credits > 0 ORDER BY credits DESC");
     res.json(users);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -153,7 +153,7 @@ app.post('/api/issues/:id/consensus', async (req, res) => {
     await db.run('UPDATE issues SET consensus = consensus + 1 WHERE id = ?', [id]);
     const issue = await db.get('SELECT * FROM issues WHERE id = ?', [id]);
     if (issue && issue.consensus >= 5 && issue.priority !== 'Critical') {
-      await db.run('UPDATE issues SET priority = "Critical" WHERE id = ?', [id]);
+      await db.run("UPDATE issues SET priority = 'Critical' WHERE id = ?", [id]);
     }
     res.json({ success: true, newPriority: issue && issue.consensus >= 5 ? 'Critical' : issue?.priority });
   } catch (err) {
@@ -381,7 +381,7 @@ app.post('/api/academics/chats', async (req, res) => {
   try {
     // Check for existing open chat for this user/dept/year
     const existing = await db.get(
-      'SELECT * FROM academic_chats WHERE userId = ? AND department = ? AND year = ? AND status = "Open"',
+      "SELECT * FROM academic_chats WHERE userId = ? AND department = ? AND year = ? AND status = 'Open'",
       [userId, department, year]
     );
     if (existing) return res.json(existing);

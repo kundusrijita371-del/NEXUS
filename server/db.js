@@ -1,20 +1,43 @@
-import sqlite3 from 'sqlite3';
-import { open } from 'sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import fs from 'fs';
 import path from 'path';
 
 const DEFAULT_DB_PATH = path.resolve(process.cwd(), 'database.sqlite');
 const DB_PATH = process.env.DB_PATH || (process.env.VERCEL ? '/tmp/database.sqlite' : DEFAULT_DB_PATH);
 
+function wrapDatabase(rawDb) {
+  const normalizeParams = (params = []) =>
+    (Array.isArray(params) ? params : [params]).map((v) => (v === undefined ? null : v));
+
+  return {
+    async exec(sql) {
+      return rawDb.exec(sql);
+    },
+    async get(sql, params = []) {
+      const stmt = rawDb.prepare(sql);
+      return stmt.get(...normalizeParams(params));
+    },
+    async all(sql, params = []) {
+      const stmt = rawDb.prepare(sql);
+      return stmt.all(...normalizeParams(params));
+    },
+    async run(sql, params = []) {
+      const stmt = rawDb.prepare(sql);
+      return stmt.run(...normalizeParams(params));
+    },
+    async close() {
+      rawDb.close();
+    }
+  };
+}
+
 export async function initDb() {
   if (process.env.VERCEL && !process.env.DB_PATH && !fs.existsSync(DB_PATH) && fs.existsSync(DEFAULT_DB_PATH)) {
     fs.copyFileSync(DEFAULT_DB_PATH, DB_PATH);
   }
 
-  const db = await open({
-    filename: DB_PATH,
-    driver: sqlite3.Database
-  });
+  const rawDb = new DatabaseSync(DB_PATH);
+  const db = wrapDatabase(rawDb);
 
   // Check if users table is old (missing 'email')
   const usersTableInfo = await db.all("PRAGMA table_info(users)");
@@ -209,7 +232,7 @@ export async function initDb() {
 
   // Seed Canteen - Refresh with New Menu
   const { count: canteenCount } = await db.get('SELECT COUNT(*) as count FROM canteen_items');
-  const needsRefresh = await db.get('SELECT COUNT(*) as count FROM canteen_items WHERE name = "Masala Samosa (2pcs)"');
+  const needsRefresh = await db.get("SELECT COUNT(*) as count FROM canteen_items WHERE name = 'Masala Samosa (2pcs)'");
   
   if (canteenCount === 0 || (needsRefresh && needsRefresh.count > 0)) {
     await db.exec("DELETE FROM canteen_items");
