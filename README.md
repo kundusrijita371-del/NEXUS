@@ -7,7 +7,7 @@ NEXUS is an AI-powered smart campus platform designed to bridge the gap between 
 
 ## 🌐 Live Demo
 
-- [🚀 Visit NEXUS](https://nexus-2026-vrll.vercel.app)
+- [🚀 Visit NEXUS](https://nexus-2026-imae.vercel.app/)
 
 
 ---
