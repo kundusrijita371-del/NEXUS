@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import fs from 'fs';
 import { initDb } from './db.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -15,9 +16,16 @@ app.use(express.json({ limit: '10mb' }));
 
 let db;
 
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', dbReady: Boolean(db) });
+});
+
 // --- Authentication ---
 app.post('/api/auth/register', async (req, res) => {
   const { name, email, password, role } = req.body;
+  if (!name || !email || !password) {
+    return res.status(400).json({ error: 'Name, email, and password are required.' });
+  }
   const id = `usr-${Date.now()}`;
   const finalRole = role || 'student';
 
@@ -40,6 +48,9 @@ app.post('/api/auth/register', async (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
   const { email, password } = req.body;
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email and password are required.' });
+  }
   try {
     const user = await db.get('SELECT * FROM users WHERE email = ? AND password = ?', [email, password]);
     if (user) {
@@ -55,6 +66,7 @@ app.post('/api/auth/login', async (req, res) => {
 app.get('/api/users/:id', async (req, res) => {
   try {
     const user = await db.get('SELECT * FROM users WHERE id = ?', [req.params.id]);
+    if (!user) return res.status(404).json({ error: 'User not found.' });
     res.json(user);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -116,6 +128,9 @@ app.post('/api/issues', async (req, res) => {
 app.post('/api/issues/:id/consensus', async (req, res) => {
   try {
     const { id } = req.params;
+    const existing = await db.get('SELECT * FROM issues WHERE id = ?', [id]);
+    if (!existing) return res.status(404).json({ error: 'Issue not found.' });
+
     await db.run('UPDATE issues SET consensus = consensus + 1 WHERE id = ?', [id]);
     const issue = await db.get('SELECT * FROM issues WHERE id = ?', [id]);
     if (issue && issue.consensus >= 5 && issue.priority !== 'Critical') {
@@ -132,6 +147,8 @@ app.patch('/api/issues/:id/status', async (req, res) => {
   const { status } = req.body;
   try {
     const issue = await db.get('SELECT * FROM issues WHERE id = ?', [id]);
+    if (!issue) return res.status(404).json({ error: 'Issue not found.' });
+
     await db.run('UPDATE issues SET status = ? WHERE id = ?', [status, id]);
     if (status === 'Resolved' && issue.status !== 'Resolved' && issue.reported_by) {
       await db.run('UPDATE users SET credits = credits + 50 WHERE id = ?', [issue.reported_by]);
@@ -445,27 +462,43 @@ app.post('/api/polls/:id/vote', async (req, res) => {
 
 // --- Production Support ---
 const staticPath = path.join(__dirname, '../dist');
+const indexHtmlPath = path.join(staticPath, 'index.html');
 app.use(express.static(staticPath));
 app.use((req, res) => {
   if (req.path.startsWith('/api')) return res.status(404).json({ error: 'API not found' });
-  res.sendFile(path.join(staticPath, 'index.html'));
-});
-
-const server = app.listen(PORT, () => {
-  console.log(`Nexus Super-App Backend running on port ${PORT}`);
-}).on('error', (err) => {
-  if (err.code === 'EADDRINUSE') {
-    console.error(`ERROR: Port ${PORT} is ALREADY in use by another process.`);
-    console.error(`Please kill the existing node process and try again.`);
-  } else {
-    console.error('SERVER ERROR:', err);
+  if (!fs.existsSync(indexHtmlPath)) {
+    return res.status(503).send('Frontend build not found. Run "npm run build" first.');
   }
-  process.exit(1);
+  res.sendFile(indexHtmlPath);
 });
 
-initDb().then(database => {
-  db = database;
-}).catch(err => {
-  console.error('CRITICAL: Failed to initialize database', err);
-  process.exit(1);
-});
+async function startServer() {
+  try {
+    db = await initDb();
+    const server = app.listen(PORT, () => {
+      console.log(`Nexus Super-App Backend running on port ${PORT}`);
+    }).on('error', (err) => {
+      if (err.code === 'EADDRINUSE') {
+        console.error(`ERROR: Port ${PORT} is ALREADY in use by another process.`);
+        console.error(`Please kill the existing node process and try again.`);
+      } else {
+        console.error('SERVER ERROR:', err);
+      }
+      process.exit(1);
+    });
+
+    const shutdown = async () => {
+      server.close(async () => {
+        if (db) await db.close();
+        process.exit(0);
+      });
+    };
+    process.on('SIGINT', shutdown);
+    process.on('SIGTERM', shutdown);
+  } catch (err) {
+    console.error('CRITICAL: Failed to initialize database', err);
+    process.exit(1);
+  }
+}
+
+startServer();

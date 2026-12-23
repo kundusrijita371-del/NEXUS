@@ -2,7 +2,7 @@ import sqlite3 from 'sqlite3';
 import { open } from 'sqlite';
 import path from 'path';
 
-const DB_PATH = path.resolve(process.cwd(), 'database.sqlite');
+const DB_PATH = process.env.DB_PATH || path.resolve(process.cwd(), 'database.sqlite');
 
 export async function initDb() {
   const db = await open({
@@ -16,16 +16,16 @@ export async function initDb() {
   
   if (usersTableInfo.length > 0 && !hasEmail) {
     await db.exec("DROP TABLE users");
-  }
-
-  // Migrate: add branch and avatar columns if missing
-  const hasBranch = usersTableInfo.some(col => col.name === 'branch');
-  const hasAvatar = usersTableInfo.some(col => col.name === 'avatar');
-  if (usersTableInfo.length > 0 && !hasBranch) {
-    await db.exec("ALTER TABLE users ADD COLUMN branch TEXT DEFAULT ''");
-  }
-  if (usersTableInfo.length > 0 && !hasAvatar) {
-    await db.exec("ALTER TABLE users ADD COLUMN avatar TEXT DEFAULT ''");
+  } else if (usersTableInfo.length > 0) {
+    // Migrate: add branch and avatar columns if missing
+    const hasBranch = usersTableInfo.some(col => col.name === 'branch');
+    const hasAvatar = usersTableInfo.some(col => col.name === 'avatar');
+    if (!hasBranch) {
+      await db.exec("ALTER TABLE users ADD COLUMN branch TEXT DEFAULT ''");
+    }
+    if (!hasAvatar) {
+      await db.exec("ALTER TABLE users ADD COLUMN avatar TEXT DEFAULT ''");
+    }
   }
 
   // Check if reels table is old (missing 'category')
