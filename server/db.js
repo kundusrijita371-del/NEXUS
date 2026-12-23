@@ -1,10 +1,16 @@
 import sqlite3 from 'sqlite3';
 import { open } from 'sqlite';
+import fs from 'fs';
 import path from 'path';
 
-const DB_PATH = process.env.DB_PATH || path.resolve(process.cwd(), 'database.sqlite');
+const DEFAULT_DB_PATH = path.resolve(process.cwd(), 'database.sqlite');
+const DB_PATH = process.env.DB_PATH || (process.env.VERCEL ? '/tmp/database.sqlite' : DEFAULT_DB_PATH);
 
 export async function initDb() {
+  if (process.env.VERCEL && !process.env.DB_PATH && !fs.existsSync(DB_PATH) && fs.existsSync(DEFAULT_DB_PATH)) {
+    fs.copyFileSync(DEFAULT_DB_PATH, DB_PATH);
+  }
+
   const db = await open({
     filename: DB_PATH,
     driver: sqlite3.Database

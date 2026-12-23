@@ -15,6 +15,25 @@ app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
 let db;
+let dbPromise;
+
+async function getDb() {
+  if (!db) {
+    dbPromise = dbPromise || initDb();
+    db = await dbPromise;
+  }
+  return db;
+}
+
+app.use('/api', async (req, res, next) => {
+  if (req.path === '/health') return next();
+  try {
+    await getDb();
+    next();
+  } catch (err) {
+    res.status(500).json({ error: `Database initialization failed: ${err.message}` });
+  }
+});
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', dbReady: Boolean(db) });
@@ -474,7 +493,7 @@ app.use((req, res) => {
 
 async function startServer() {
   try {
-    db = await initDb();
+    await getDb();
     const server = app.listen(PORT, () => {
       console.log(`Nexus Super-App Backend running on port ${PORT}`);
     }).on('error', (err) => {
@@ -501,4 +520,8 @@ async function startServer() {
   }
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export default app;
